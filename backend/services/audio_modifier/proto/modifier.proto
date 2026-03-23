@@ -1,0 +1,113 @@
+syntax = "proto3";
+package modifier;
+
+message StemConfig {
+  string stem_id = 1;
+  float gain_db = 2;
+  bool muted = 3;
+  float pan = 4;
+  float pitch_semitones = 5;
+  float tempo_factor = 6;
+  bool preserve_formants = 7;
+  message EQBand {
+    enum Type { LOW_SHELF = 0; PEAK = 1; HIGH_SHELF = 2; }
+    Type type = 1;
+    float frequency_hz = 2;
+    float gain_db = 3;
+    float q_factor = 4;
+  }
+  repeated EQBand eq_bands = 8;
+  float reverb_mix = 9;
+  float delay_time_ms = 10;
+  float delay_feedback = 11;
+}
+
+message ConfigSnapshot {
+  string config_hash = 1;
+  repeated StemConfig stems = 2;
+  int64 created_at_unix = 3;
+}
+
+message ConfigDelta {
+  string session_id = 1;
+  string stem_id = 2;
+  string field = 3;
+  string value = 4;
+  int64 timestamp_unix = 5;
+}
+
+message ProcessChunkRequest {
+  string job_id = 1;
+  string stem_id = 2;
+  uint64 chunk_index = 3;
+  string config_hash = 4;
+  uint32 priority = 5;
+  bool wait_if_not_ready = 6;
+  string storage_ref = 7;
+}
+
+message AudioFormat {
+  int32 sample_rate = 1;
+  int32 channels = 2;
+  enum Encoding { PCM_F32LE = 0; FLAC = 1; }
+  Encoding encoding = 3;
+}
+
+message ModifiedChunk {
+  string job_id = 1;
+  string stem_id = 2;
+  uint64 chunk_index = 3;
+  double start_time_sec = 4;
+  double duration_sec = 5;
+  AudioFormat format = 6;
+  bytes audio_data = 7;
+  string storage_ref = 8;
+  string checksum = 9;
+  string config_hash = 10;
+  bool is_cached = 11;
+  map<string, string> metadata = 12;
+}
+
+message SessionRequest {
+  string session_id = 1;
+  string job_id = 2;
+  ConfigSnapshot initial_config = 3;
+}
+
+message SessionResponse {
+  string session_id = 1;
+  bool success = 2;
+  string message = 3;
+}
+
+message SaveRequest {
+  string session_id = 1;
+  string job_id = 2;
+  repeated string stem_ids = 3;
+  string storage_prefix = 4;
+}
+
+message SaveProgress {
+  string session_id = 1;
+  string stem_id = 2;
+  uint64 chunks_saved = 3;
+  uint64 total_chunks = 4;
+  double progress_percent = 5;
+  string status = 6;
+}
+
+message Ack {
+  bool success = 1;
+  string message = 2;
+}
+
+message Empty {}
+
+service ModifierService {
+  rpc CreateSession(SessionRequest) returns (SessionResponse);
+  rpc ApplyDelta(ConfigDelta) returns (Ack);
+  rpc ProcessChunk(ProcessChunkRequest) returns (ModifiedChunk);
+  rpc StreamModifiedChunks(stream ProcessChunkRequest) returns (stream ModifiedChunk);
+  rpc SaveSession(SaveRequest) returns (stream SaveProgress);
+  rpc ClearCache(SessionRequest) returns (Ack);
+}

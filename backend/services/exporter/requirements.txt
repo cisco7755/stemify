@@ -1,0 +1,30 @@
+# gRPC
+grpcio>=1.62.0
+grpcio-tools>=1.62.0
+
+# FastAPI + async HTTP
+fastapi>=0.110.0
+uvicorn[standard]>=0.29.0
+pydantic>=2.0.0
+python-multipart>=0.0.9
+
+# Redis (async)
+redis[asyncio]>=5.0.0
+
+# Audio I/O
+av>=12.0.0           # PyAV — FFmpeg bindings
+soundfile>=0.12.1    # WAV / FLAC encode
+numpy>=1.26.0
+
+# DSP
+pedalboard>=0.9.0    # Spotify JUCE DSP — pitch, tempo, reverb, delay
+scipy>=1.12.0        # EQ biquad filters
+
+# Optional MP3
+lameenc>=1.7.0
+
+# Observability
+prometheus-client>=0.20.0
+
+# HTTP (for remote storage refs)
+requests>=2.31.0

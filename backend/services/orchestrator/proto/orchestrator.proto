@@ -1,0 +1,116 @@
+syntax = "proto3";
+
+package orchestrator;
+
+// ── Job submission ────────────────────────────────────────────────────────────
+
+message SubmitJobRequest {
+  string job_id         = 1;
+  string file_path      = 2;   // local path already validated by REST upload
+  string demucs_model   = 3;   // "htdemucs_6s" | "htdemucs" | "mdx_extra"
+  bool   vocal_split    = 4;   // run Vocal Separator after Separator
+  bool   drum_split     = 5;   // run drum sub-separation
+  repeated string expected_stems = 6;
+}
+
+message SubmitJobResponse {
+  string job_id = 1;
+  string status = 2;   // "queued" | "rejected" | "duplicate"
+  string message = 3;
+}
+
+// ── Job status query ──────────────────────────────────────────────────────────
+
+message JobStatusRequest {
+  string job_id = 1;
+}
+
+message StemInfo {
+  string stem_id    = 1;
+  string storage_ref = 2;
+  int32  chunk_count = 3;
+  int32  duration_ms = 4;
+}
+
+message JobStatusResponse {
+  string job_id      = 1;
+  string status      = 2;   // PENDING|RUNNING|COMPLETED|FAILED|CANCELLED
+  float  progress    = 3;   // 0.0 – 100.0
+  string message     = 4;
+  repeated StemInfo stems = 5;
+  string error       = 6;
+  int64  created_at  = 7;   // unix ms
+  int64  updated_at  = 8;
+}
+
+// ── Job cancel ────────────────────────────────────────────────────────────────
+
+message CancelJobRequest {
+  string job_id = 1;
+}
+
+message CancelJobResponse {
+  bool   cancelled = 1;
+  string message   = 2;
+}
+
+// ── Config delta push (routing to Modifier) ───────────────────────────────────
+
+message EQBand {
+  float frequency_hz = 1;
+  float gain_db      = 2;
+  float q            = 3;
+  string type        = 4;
+}
+
+message StemConfigDelta {
+  string stem_id         = 1;
+  float  gain_db         = 2;
+  bool   muted           = 3;
+  float  pan             = 4;
+  float  pitch_semitones = 5;
+  float  tempo_factor    = 6;
+  repeated EQBand eq_bands = 7;
+  float  reverb_mix      = 8;
+  float  delay_time_ms   = 9;
+  float  delay_feedback  = 10;
+  int32  transition_chunk = 11;
+}
+
+message PushConfigRequest {
+  string job_id              = 1;
+  string session_id          = 2;
+  repeated StemConfigDelta stems = 3;
+}
+
+message PushConfigResponse {
+  bool   accepted  = 1;
+  string config_hash = 2;
+}
+
+// ── Render request (proxied to Exporter) ─────────────────────────────────────
+
+message TriggerRenderRequest {
+  string job_id        = 1;
+  string render_id     = 2;
+  string output_format = 3;
+  int32  output_sr     = 4;
+  int32  output_bit_depth = 5;
+  string video_source  = 6;
+}
+
+message TriggerRenderResponse {
+  string render_id = 1;
+  string status    = 2;
+}
+
+// ── Service ───────────────────────────────────────────────────────────────────
+
+service OrchestratorService {
+  rpc SubmitJob     (SubmitJobRequest)     returns (SubmitJobResponse);
+  rpc GetJobStatus  (JobStatusRequest)     returns (JobStatusResponse);
+  rpc CancelJob     (CancelJobRequest)     returns (CancelJobResponse);
+  rpc PushConfig    (PushConfigRequest)    returns (PushConfigResponse);
+  rpc TriggerRender (TriggerRenderRequest) returns (TriggerRenderResponse);
+  rpc WatchJob      (JobStatusRequest)     returns (stream JobStatusResponse);
+}

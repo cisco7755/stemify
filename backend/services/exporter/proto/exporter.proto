@@ -1,0 +1,87 @@
+syntax = "proto3";
+
+package exporter;
+
+// ── Stem configuration sent with the render request ──────────────────────────
+
+message EQBand {
+  float frequency_hz  = 1;
+  float gain_db       = 2;
+  float q             = 3;
+  string type         = 4;  // "low_shelf" | "peak" | "high_shelf"
+}
+
+message StemRenderConfig {
+  string stem_id         = 1;
+  string storage_ref     = 2;  // "local://<path>" or signed URL
+  float  gain_db         = 3;
+  bool   muted           = 4;
+  float  pan             = 5;  // -1.0 (L) … +1.0 (R)
+  float  pitch_semitones = 6;
+  float  tempo_factor    = 7;  // 1.0 = unchanged
+  repeated EQBand eq_bands = 8;
+  float  reverb_mix      = 9;
+  float  delay_time_ms   = 10;
+  float  delay_feedback  = 11;
+  float  fade_in_ms      = 12;
+  float  fade_out_ms     = 13;
+  bool   preserve_formants = 14;
+}
+
+// ── Master chain config ───────────────────────────────────────────────────────
+
+message MasterConfig {
+  float  output_gain_db        = 1;
+  bool   normalize             = 2;
+  float  limiter_ceiling_db    = 3;  // default -1.0 dBFS
+  bool   compress              = 4;
+  float  compressor_threshold  = 5;
+  float  compressor_ratio      = 6;
+  bool   dither                = 7;
+}
+
+// ── Render request ────────────────────────────────────────────────────────────
+
+message RenderRequest {
+  string job_id              = 1;
+  string render_id           = 2;  // caller-assigned idempotency key
+  repeated StemRenderConfig stems = 3;
+  MasterConfig master        = 4;
+  string output_format       = 5;  // "wav" | "flac" | "mp3" | "mp4"
+  int32  output_sample_rate  = 6;  // 0 = keep source SR
+  int32  output_bit_depth    = 7;  // 16 | 24 | 32 (float)
+  int32  chunk_overlap_ms    = 8;  // default 50
+  string video_source_ref    = 9;  // for mp4 remux — optional
+  bool   stream_progressive  = 10; // send chunks as ready
+  int32  checkpoint_interval = 11; // save checkpoint every N chunks (default 10)
+}
+
+// ── Render reply (streaming) ──────────────────────────────────────────────────
+
+message RenderProgress {
+  string render_id      = 1;
+  int32  chunk_index    = 2;
+  int32  total_chunks   = 3;
+  float  progress_pct   = 4;
+  string stage          = 5;  // "mixing" | "encoding" | "muxing" | "done"
+  string output_ref     = 6;  // storage ref for this chunk (when progressive)
+  bool   is_final       = 7;
+  string error          = 8;  // non-empty on failure
+}
+
+// ── Cancel ────────────────────────────────────────────────────────────────────
+
+message CancelRequest {
+  string render_id = 1;
+}
+
+message CancelAck {
+  bool cancelled = 1;
+}
+
+// ── Service ───────────────────────────────────────────────────────────────────
+
+service ExporterService {
+  rpc Render         (RenderRequest)  returns (stream RenderProgress);
+  rpc CancelRender   (CancelRequest)  returns (CancelAck);
+}

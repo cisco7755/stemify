@@ -1,0 +1,68 @@
+syntax = "proto3";
+package vocal_separator;
+
+message AudioFormat {
+  int32 sample_rate = 1;
+  int32 channels = 2;
+  enum Encoding {
+    PCM_F32LE = 0;
+    FLAC = 1;
+  }
+  Encoding encoding = 3;
+}
+
+message JobStartVocal {
+  string job_id = 1;
+  string config_hash = 2;
+  string mode = 3;  // "HA" or "LL"
+  int32 preferred_sample_rate = 4;
+  uint32 chunk_duration_ms = 5;
+  repeated string expected_vocal_parts = 6;
+  string model_tag = 7;
+}
+
+message VocalAccept {
+  string job_id = 1;
+  int32 accepted_sample_rate = 2;
+  string accepted_mode = 3;
+  string message = 4;
+}
+
+message VocalReject {
+  string job_id = 1;
+  string reason = 2;
+}
+
+message StemChunk {
+  string job_id = 1;
+  uint64 chunk_index = 2;
+  string stem_id = 3;
+  double start_time_sec = 4;
+  double duration_sec = 5;
+  AudioFormat format = 6;
+  bytes audio_data = 7;
+  string storage_ref = 8;
+  string checksum = 9;
+  bool is_last = 10;
+  map<string, string> metadata = 11;
+}
+
+message VocalStemChunk {
+  string job_id = 1;
+  uint64 chunk_index = 2;
+  string vocal_part = 3;  // "lead", "backing", "soprano", "alto", "tenor", "bass"
+  double start_time_sec = 4;
+  double duration_sec = 5;
+  AudioFormat format = 6;
+  bytes audio_data = 7;
+  string storage_ref = 8;
+  string checksum = 9;
+  bool is_last = 10;
+}
+
+message Empty {}
+
+service VocalSeparatorService {
+  rpc StartJob(JobStartVocal) returns (VocalAccept);
+  rpc SeparateVocals(stream StemChunk) returns (stream VocalStemChunk);
+}

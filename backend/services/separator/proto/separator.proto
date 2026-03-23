@@ -1,0 +1,69 @@
+syntax = "proto3";
+package separator;
+
+message AudioFormat {
+  int32 sample_rate = 1;
+  int32 channels = 2;
+  enum Encoding {
+    PCM_F32LE = 0;
+    PCM_S16LE = 1;
+    FLAC = 2;
+  }
+  Encoding encoding = 3;
+}
+
+message JobStart {
+  string job_id = 1;
+  string config_hash = 2;
+  int32 preferred_sample_rate = 3;
+  double first_chunk_duration = 4;
+  repeated string expected_stems = 5;
+  bool vocal_split = 6;
+  string demucs_model = 7;
+  string file_path = 8;    // path to audio file (local to separator host)
+  int32 segment_sec = 9;   // segment length for streaming (default 30)
+}
+
+message JobAccept {
+  string job_id = 1;
+  int32 accepted_sample_rate = 2;
+  AudioFormat.Encoding accepted_encoding = 3;
+  string message = 4;
+}
+
+message AudioChunk {
+  string job_id = 1;
+  uint64 chunk_index = 2;
+  double start_time_sec = 3;
+  double duration_sec = 4;
+  AudioFormat format = 5;
+  bytes audio_data = 6;
+  string checksum = 7;
+  bool is_last = 8;
+  map<string, string> metadata = 9;
+}
+
+message StemChunk {
+  string job_id = 1;
+  uint64 chunk_index = 2;
+  string stem_id = 3;
+  double start_time_sec = 4;
+  double duration_sec = 5;
+  AudioFormat format = 6;
+  bytes audio_data = 7;
+  string storage_ref = 8;
+  string checksum = 9;
+  bool is_last = 10;
+  map<string, string> metadata = 11;
+}
+
+message Empty {}
+
+service SeparatorService {
+  // Legacy: bidirectional PCM streaming (kept for compatibility)
+  rpc StartJob(JobStart) returns (JobAccept);
+  rpc SeparateStream(stream AudioChunk) returns (stream StemChunk);
+
+  // Fast path: separator reads the file directly — no PCM transfer
+  rpc SeparateFile(JobStart) returns (stream StemChunk);
+}

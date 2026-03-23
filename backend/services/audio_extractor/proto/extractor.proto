@@ -1,0 +1,79 @@
+syntax = "proto3";
+package extractor;
+
+message AudioFormat {
+  int32 sample_rate = 1;
+  int32 channels = 2;
+  enum Encoding {
+    PCM_F32LE = 0;
+    PCM_S16LE = 1;
+    FLAC = 2;
+  }
+  Encoding encoding = 3;
+}
+
+message JobStart {
+  string job_id = 1;
+  string config_hash = 2;
+  int32 preferred_sample_rate = 3;
+  double first_chunk_duration = 4;
+  double chunk_duration = 5;
+  double overlap_percent = 6;
+  repeated string expected_stems = 7;
+  bool durable_ingest = 8;
+}
+
+message JobAccept {
+  string job_id = 1;
+  int32 accepted_sample_rate = 2;
+  AudioFormat.Encoding accepted_encoding = 3;
+  double actual_duration_sec = 4;
+  uint64 estimated_chunks = 5;
+  string message = 6;
+}
+
+message JobReject {
+  string job_id = 1;
+  string reason = 2;
+  string error_code = 3;
+}
+
+message AudioChunk {
+  string job_id = 1;
+  uint64 chunk_index = 2;
+  double start_time_sec = 3;
+  double duration_sec = 4;
+  AudioFormat format = 5;
+  bytes audio_data = 6;
+  string checksum = 7;
+  bool is_last = 8;
+  map<string, string> metadata = 9;
+}
+
+message ChunkAck {
+  string job_id = 1;
+  uint64 chunk_index = 2;
+  enum Status {
+    OK = 0;
+    BACKPRESSURE = 1;
+    ERROR = 2;
+  }
+  Status status = 3;
+  string message = 4;
+  uint32 recommended_delay_ms = 5;
+}
+
+message RetransmitRequest {
+  string job_id = 1;
+  uint64 chunk_index = 2;
+}
+
+message Empty {}
+
+service ExtractorService {
+  rpc StartJob(JobStart) returns (JobAccept);
+  rpc StreamChunks(JobStart) returns (stream AudioChunk);
+  rpc AckChunk(ChunkAck) returns (Empty);
+  rpc Retransmit(RetransmitRequest) returns (AudioChunk);
+  rpc RejectJob(JobStart) returns (JobReject);
+}
